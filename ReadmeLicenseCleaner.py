@@ -1,4 +1,7 @@
-"""MO2 plugin: moves LICENSE / README files from installed mods to the Recycle Bin."""
+"""MO2 plugin: keeps LICENSE / README files of installed mods out of the conflict list.
+
+Files are renamed to "<name>.<mod>.mohidden" or, optionally, moved to the Recycle Bin.
+"""
 
 import os
 import re
@@ -8,10 +11,12 @@ from PyQt6.QtCore import QFile, Qt
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QApplication, QDialog, QDialogButtonBox, QLabel, QMessageBox,
-    QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QRadioButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
 TITLE = "Clean LICENSE / README files"
+HIDDEN_EXT = ".mohidden"
+TRASH_SETTING = "use_recycle_bin"
 
 # Documents only: license.dds, readme.nif, License.json etc. are left alone.
 DOC_EXTS = {
@@ -27,17 +32,37 @@ NAME_RE = re.compile(
     r"(?:[sS](?![a-z])|(?![a-z]))"
 )
 
+# Common words, so only at the edge of the name: THIRD_PARTY_NOTICES.md and
+# CommonLibSSE-NG-EXCEPTIONS.md, but not "Notice Board.txt".
+NOTICE_RE = re.compile(
+    r"^NOTICES?(?![A-Za-z])"
+    r"|(?:(?<![A-Za-z])(?i:notices?)|Notices?|NOTICES?)$"
+    r"|(?<![A-Za-z])EXCEPTIONS$"
+)
+
+
+def strip_suffix(name, suffix):
+    if name.lower().endswith(suffix.lower()):
+        return name[:-len(suffix)]
+    return name
+
+
+def is_renamed(name, mod):
+    """True if this plugin has already given the file its unique hidden name."""
+    return name.lower().endswith(f".{mod}{HIDDEN_EXT}".lower())
+
 
 def is_doc(name):
-    if name.lower().endswith(".mohidden"):
-        name = name[:-len(".mohidden")]
+    name = strip_suffix(name, HIDDEN_EXT)
     ext = os.path.splitext(name)[1].lower()
     # LICENSE-GPL-3.0: ".0" is a version, not an extension
     if ext not in DOC_EXTS and not ext[1:].isdigit():
         return False
+    stem = os.path.splitext(name)[0]
     return (
         NAME_RE.search(name) is not None
-        or os.path.splitext(name)[0].lower() == "copying"
+        or NOTICE_RE.search(stem) is not None
+        or stem.lower() == "copying"
     )
 
 
@@ -59,11 +84,31 @@ def find_docs(mods_path):
                 continue
             found += [
                 os.path.normpath(os.path.join(rel_root, f))
-                for f in files if is_doc(f)
+                for f in files
+                if is_doc(strip_suffix(f, f".{mod.name}{HIDDEN_EXT}"))
             ]
         if found:
             result[mod.name] = sorted(found, key=str.lower)
     return result
+
+
+def hide(path, mod):
+    """Rename to a hidden name that no other mod has. Never overwrites a file."""
+    folder, name = os.path.split(path)
+    base = strip_suffix(name, HIDDEN_EXT)
+    number = 1
+    while True:
+        # LICENSE and LICENSE.mohidden may sit side by side in one mod
+        unique = base if number == 1 else f"{base}.{number}"
+        target = os.path.join(folder, f"{unique}.{mod}{HIDDEN_EXT}")
+        if not os.path.lexists(target):
+            break
+        number += 1
+    try:
+        os.rename(path, target)
+    except OSError:
+        return False
+    return True
 
 
 def trash(path):
@@ -73,11 +118,12 @@ def trash(path):
 
 
 class CleanerDialog(QDialog):
-    def __init__(self, docs, parent=None):
+    def __init__(self, docs, use_trash=False, parent=None):
         super().__init__(parent)
         self.setWindowTitle(TITLE)
         self.resize(800, 600)
 
+        self.summary = QLabel()
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
         checkable = Qt.ItemFlag.ItemIsUserCheckable
@@ -92,29 +138,63 @@ class CleanerDialog(QDialog):
                 item.setCheckState(0, Qt.CheckState.Checked)
         self.tree.expandAll()
 
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-        delete = buttons.addButton(
-            "Move to Recycle Bin", QDialogButtonBox.ButtonRole.AcceptRole
+        self.rename_button = QRadioButton(
+            "Rename and hide (files stay in the mod folders)"
         )
-        delete.setAutoDefault(False)
+        self.trash_button = QRadioButton("Move to Recycle Bin")
+        (self.trash_button if use_trash else self.rename_button).setChecked(True)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        self.run_button = buttons.addButton(
+            "", QDialogButtonBox.ButtonRole.AcceptRole
+        )
+        self.run_button.setAutoDefault(False)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
 
-        total = sum(map(len, docs.values()))
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(
-            f"Files found: {total}, in mods: {len(docs)}. "
-            "Uncheck anything you want to keep."
-        ))
+        layout.addWidget(self.summary)
         layout.addWidget(self.tree)
+        layout.addWidget(self.rename_button)
+        layout.addWidget(self.trash_button)
         layout.addWidget(buttons)
+
+        self.trash_button.toggled.connect(self.update_mode)
+        self.update_mode()
+
+    def use_trash(self):
+        return self.trash_button.isChecked()
+
+    def update_mode(self):
+        """Files that are already renamed are only offered for the Recycle Bin."""
+        total = mods = 0
+        for i in range(self.tree.topLevelItemCount()):
+            mod = self.tree.topLevelItem(i)
+            visible = 0
+            for j in range(mod.childCount()):
+                item = mod.child(j)
+                hidden = not self.use_trash() and is_renamed(item.text(0), mod.text(0))
+                item.setHidden(hidden)
+                visible += not hidden
+            mod.setHidden(visible == 0)
+            total += visible
+            mods += visible > 0
+        self.summary.setText(
+            f"Files found: {total}, in mods: {mods}. "
+            "Uncheck anything you want to leave as it is."
+        )
+        self.run_button.setText(
+            "Move to Recycle Bin" if self.use_trash() else "Rename and hide"
+        )
+        self.run_button.setEnabled(total > 0)
 
     def selected(self):
         for i in range(self.tree.topLevelItemCount()):
             mod = self.tree.topLevelItem(i)
             for j in range(mod.childCount()):
                 item = mod.child(j)
-                if item.checkState(0) == Qt.CheckState.Checked:
+                if (not item.isHidden()
+                        and item.checkState(0) == Qt.CheckState.Checked):
                     yield mod.text(0), item.text(0)
 
 
@@ -135,13 +215,20 @@ class ReadmeLicenseCleaner(mobase.IPluginTool):
         return "Marklin"
 
     def description(self):
-        return "Moves LICENSE and README files from installed mods to the Recycle Bin."
+        return (
+            "Hides LICENSE and README files of installed mods under unique names "
+            "(or moves them to the Recycle Bin) to keep the conflict list clean."
+        )
 
     def version(self):
-        return mobase.VersionInfo(1, 0, 0)
+        return mobase.VersionInfo(1, 1, 0)
 
     def settings(self):
-        return []
+        return [mobase.PluginSetting(
+            TRASH_SETTING,
+            "Move files to the Recycle Bin instead of renaming them",
+            False,
+        )]
 
     def displayName(self):
         return TITLE
@@ -168,9 +255,13 @@ class ReadmeLicenseCleaner(mobase.IPluginTool):
             QMessageBox.information(self._parent, TITLE, "No files found.")
             return
 
-        dialog = CleanerDialog(docs, self._parent)
+        saved = bool(self._organizer.pluginSetting(self.name(), TRASH_SETTING))
+        dialog = CleanerDialog(docs, saved, self._parent)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
+        use_trash = dialog.use_trash()
+        if use_trash != saved:
+            self._organizer.setPluginSetting(self.name(), TRASH_SETTING, use_trash)
         selected = list(dialog.selected())
         if not selected:
             return
@@ -179,7 +270,8 @@ class ReadmeLicenseCleaner(mobase.IPluginTool):
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             for mod, rel in selected:
-                if trash(os.path.join(mods_path, mod, rel)):
+                path = os.path.join(mods_path, mod, rel)
+                if trash(path) if use_trash else hide(path, mod):
                     changed.add(mod)
                 else:
                     failed.append(f"{mod}\\{rel}")
@@ -192,9 +284,10 @@ class ReadmeLicenseCleaner(mobase.IPluginTool):
                 self._organizer.modDataChanged(mod)
         self._organizer.refresh()
 
-        text = f"Moved to Recycle Bin: {len(selected) - len(failed)}."
+        action = "Moved to Recycle Bin" if use_trash else "Renamed and hidden"
+        text = f"{action}: {len(selected) - len(failed)}."
         if failed:
-            text += f"\n\nCould not remove: {len(failed)}\n" + "\n".join(failed[:20])
+            text += f"\n\nCould not process: {len(failed)}\n" + "\n".join(failed[:20])
             QMessageBox.warning(self._parent, TITLE, text)
         else:
             QMessageBox.information(self._parent, TITLE, text)
