@@ -18,3 +18,7 @@ After installing or updating mods, run it again to clean up new files.
 - `Interface\Translations`
 - The game folder and `overwrite`
 - Mod folders that are links (junctions or symlinks)
+
+## License
+
+[MIT](LICENSE)
