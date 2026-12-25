@@ -1,4 +1,4 @@
-"""MO2: убирает файлы LICENSE / README из установленных модов в Корзину."""
+"""MO2 plugin: moves LICENSE / README files from installed mods to the Recycle Bin."""
 
 import os
 import re
@@ -11,16 +11,16 @@ from PyQt6.QtWidgets import (
     QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
-TITLE = "Очистка LICENSE / README"
+TITLE = "Clean LICENSE / README files"
 
-# Только документы: license.dds, readme.nif, License.json и т.п. не трогаем.
+# Documents only: license.dds, readme.nif, License.json etc. are left alone.
 DOC_EXTS = {
     "", ".txt", ".md", ".rst", ".rtf", ".pdf", ".doc", ".docx", ".odt",
     ".htm", ".html", ".license", ".licence", ".readme", ".mit",
 }
 
-# Слово целиком либо часть CamelCase (SKSEMenuFrameworkLicense),
-# но не случайное совпадение внутри слова (BreadMerchant).
+# A whole word or a CamelCase part (SKSEMenuFrameworkLicense),
+# but not an accidental match inside a word (BreadMerchant).
 NAME_RE = re.compile(
     r"(?:(?<![A-Za-z])(?i:licen[sc]e|lisence|read[ _-]?me)"
     r"|Licen[sc]e|LICEN[SC]E|Lisence|LISENCE|Read[ _-]?[Mm]e|README)"
@@ -32,7 +32,7 @@ def is_doc(name):
     if name.lower().endswith(".mohidden"):
         name = name[:-len(".mohidden")]
     ext = os.path.splitext(name)[1].lower()
-    # LICENSE-GPL-3.0: ".0" - это версия, а не расширение
+    # LICENSE-GPL-3.0: ".0" is a version, not an extension
     if ext not in DOC_EXTS and not ext[1:].isdigit():
         return False
     return (
@@ -42,7 +42,7 @@ def is_doc(name):
 
 
 def find_docs(mods_path):
-    """Возвращает {имя мода: [относительные пути]}. По ссылкам не ходит."""
+    """Return {mod name: [relative paths]}. Does not follow links."""
     result = {}
     with os.scandir(mods_path) as entries:
         mods = sorted(
@@ -54,7 +54,7 @@ def find_docs(mods_path):
         found = []
         for root, _dirs, files in os.walk(mod.path):
             rel_root = os.path.relpath(root, mod.path)
-            # Здесь .txt - это переводы интерфейса, а не документация
+            # .txt files here are interface translations, not documentation
             if rel_root.lower() == os.path.join("interface", "translations"):
                 continue
             found += [
@@ -67,7 +67,7 @@ def find_docs(mods_path):
 
 
 def trash(path):
-    """В Корзину; безвозвратно не удаляет никогда."""
+    """Move to the Recycle Bin; never deletes permanently."""
     QFile.moveToTrash(path)
     return not os.path.lexists(path)
 
@@ -94,7 +94,7 @@ class CleanerDialog(QDialog):
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         delete = buttons.addButton(
-            "Удалить в Корзину", QDialogButtonBox.ButtonRole.AcceptRole
+            "Move to Recycle Bin", QDialogButtonBox.ButtonRole.AcceptRole
         )
         delete.setAutoDefault(False)
         buttons.accepted.connect(self.accept)
@@ -103,8 +103,8 @@ class CleanerDialog(QDialog):
         total = sum(map(len, docs.values()))
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(
-            f"Найдено файлов: {total}, модов: {len(docs)}. "
-            "Снимите галочки с того, что нужно оставить."
+            f"Files found: {total}, in mods: {len(docs)}. "
+            "Uncheck anything you want to keep."
         ))
         layout.addWidget(self.tree)
         layout.addWidget(buttons)
@@ -135,7 +135,7 @@ class ReadmeLicenseCleaner(mobase.IPluginTool):
         return "Marklin"
 
     def description(self):
-        return "Удаляет файлы LICENSE и README из установленных модов (в Корзину)."
+        return "Moves LICENSE and README files from installed mods to the Recycle Bin."
 
     def version(self):
         return mobase.VersionInfo(1, 0, 0)
@@ -165,7 +165,7 @@ class ReadmeLicenseCleaner(mobase.IPluginTool):
             QApplication.restoreOverrideCursor()
 
         if not docs:
-            QMessageBox.information(self._parent, TITLE, "Ничего не найдено.")
+            QMessageBox.information(self._parent, TITLE, "No files found.")
             return
 
         dialog = CleanerDialog(docs, self._parent)
@@ -192,9 +192,9 @@ class ReadmeLicenseCleaner(mobase.IPluginTool):
                 self._organizer.modDataChanged(mod)
         self._organizer.refresh()
 
-        text = f"Перемещено в Корзину: {len(selected) - len(failed)}."
+        text = f"Moved to Recycle Bin: {len(selected) - len(failed)}."
         if failed:
-            text += f"\n\nНе удалось удалить: {len(failed)}\n" + "\n".join(failed[:20])
+            text += f"\n\nCould not remove: {len(failed)}\n" + "\n".join(failed[:20])
             QMessageBox.warning(self._parent, TITLE, text)
         else:
             QMessageBox.information(self._parent, TITLE, text)
