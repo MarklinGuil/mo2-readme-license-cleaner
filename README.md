@@ -4,7 +4,7 @@ A Mod Organizer 2 plugin that finds LICENSE, README and COPYING files in your in
 
 ## Installation
 
-Copy `ReadmeLicenseCleaner.py` into Mod Organizer 2's `plugins` folder and restart MO2. Written for MO2 2.5.2 (Python 3.12, PyQt6).
+Download the plugin from [Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/205199) or from this repository, then copy `ReadmeLicenseCleaner.py` into Mod Organizer 2's `plugins` folder and restart MO2. Written for MO2 2.5.2 (Python 3.12, PyQt6).
 
 ## Usage
 
