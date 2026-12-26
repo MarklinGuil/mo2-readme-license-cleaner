@@ -241,7 +241,7 @@ class ReadmeLicenseCleaner(mobase.IPluginTool):
         )
 
     def version(self):
-        return mobase.VersionInfo(1, 2, 0)
+        return mobase.VersionInfo(1, 2, 1)
 
     def settings(self):
         return [mobase.PluginSetting(
@@ -293,22 +293,17 @@ class ReadmeLicenseCleaner(mobase.IPluginTool):
         if not selected:
             return
 
-        failed, changed = [], set()
+        failed = []
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             for mod, rel in selected:
                 path = os.path.join(mods_path, mod, rel)
-                if trash(path) if use_trash else hide(path, mod):
-                    changed.add(mod)
-                else:
+                if not (trash(path) if use_trash else hide(path, mod)):
                     failed.append(f"{mod}\\{rel}")
         finally:
             QApplication.restoreOverrideCursor()
 
-        for name in changed:
-            mod = self._organizer.modList().getMod(name)
-            if mod is not None:
-                self._organizer.modDataChanged(mod)
+        # Once for all mods: modDataChanged() does a full refresh on every call
         self._organizer.refresh()
 
         if use_trash:

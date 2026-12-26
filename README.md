@@ -4,7 +4,7 @@ A Mod Organizer 2 plugin that finds LICENSE, README, COPYING, NOTICE and license
 
 ## Installation
 
-Download the plugin from [Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/205199) or from this repository, then copy `ReadmeLicenseCleaner.py` into Mod Organizer 2's `plugins` folder and restart MO2. Written for MO2 2.5.2 (Python 3.12, PyQt6).
+Download the plugin from [Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/205199) or from this repository, then copy `ReadmeLicenseCleaner.py` into Mod Organizer 2's `plugins` folder and restart MO2. For a translated interface, also copy the `.qm` file for your language from `translations` into MO2's `translations` folder. Written for MO2 2.5.2 (Python 3.12, PyQt6).
 
 ## Usage
 
@@ -19,7 +19,7 @@ After installing or updating mods, run it again to clean up new files.
 
 ## Translations
 
-Translations are welcome as pull requests:
+Available: English, Russian (by subirs). More translations are welcome as pull requests:
 
 1. Copy `translations/ReadmeLicenseCleaner.ts` to `translations/ReadmeLicenseCleaner_<language>.ts`, for example `ReadmeLicenseCleaner_ru.ts`.
 2. Translate it in Qt Linguist or a text editor. Keep placeholders such as `{count}` unchanged.
@@ -33,6 +33,10 @@ To use or test a translation, copy the `.qm` file into the `translations` folder
 - `Interface\Translations`
 - The game folder and `overwrite`
 - Mod folders that are links (junctions or symlinks)
+
+## Credits
+
+- **subirs** ([64Saratov](https://github.com/64Saratov)): Russian translation, testing and the performance report
 
 ## License
 
