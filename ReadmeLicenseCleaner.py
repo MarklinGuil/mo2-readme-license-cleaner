@@ -7,16 +7,19 @@ import os
 import re
 
 import mobase
-from PyQt6.QtCore import QFile, Qt
+from PyQt6.QtCore import QCoreApplication, QFile, Qt
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QApplication, QDialog, QDialogButtonBox, QLabel, QMessageBox,
     QRadioButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
-TITLE = "Clean LICENSE / README files"
 HIDDEN_EXT = ".mohidden"
 TRASH_SETTING = "use_recycle_bin"
+
+# MO2 loads translations/ReadmeLicenseCleaner_<language>.qm by itself.
+# The context is spelled out in every call because pylupdate6 needs a literal.
+translate = QCoreApplication.translate
 
 # Documents only: license.dds, readme.nif, License.json etc. are left alone.
 DOC_EXTS = {
@@ -39,6 +42,12 @@ NOTICE_RE = re.compile(
     r"|(?:(?<![A-Za-z])(?i:notices?)|Notices?|NOTICES?)$"
     r"|(?<![A-Za-z])EXCEPTIONS$"
 )
+
+
+
+def title():
+    # Not a constant: MO2 installs translations after importing the plugin
+    return translate("ReadmeLicenseCleaner", "Clean LICENSE / README files")
 
 
 def strip_suffix(name, suffix):
@@ -120,7 +129,7 @@ def trash(path):
 class CleanerDialog(QDialog):
     def __init__(self, docs, use_trash=False, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(TITLE)
+        self.setWindowTitle(title())
         self.resize(800, 600)
 
         self.summary = QLabel()
@@ -139,9 +148,14 @@ class CleanerDialog(QDialog):
         self.tree.expandAll()
 
         self.rename_button = QRadioButton(
-            "Rename and hide (files stay in the mod folders)"
+            translate(
+                "ReadmeLicenseCleaner",
+                "Rename and hide (files stay in the mod folders)",
+            )
         )
-        self.trash_button = QRadioButton("Move to Recycle Bin")
+        self.trash_button = QRadioButton(
+            translate("ReadmeLicenseCleaner", "Move to Recycle Bin")
+        )
         (self.trash_button if use_trash else self.rename_button).setChecked(True)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
@@ -180,11 +194,16 @@ class CleanerDialog(QDialog):
             total += visible
             mods += visible > 0
         self.summary.setText(
-            f"Files found: {total}, in mods: {mods}. "
-            "Uncheck anything you want to leave as it is."
+            translate(
+                "ReadmeLicenseCleaner",
+                "Files found: {files}, in mods: {mods}. "
+                "Uncheck anything you want to leave as it is.",
+            ).format(files=total, mods=mods)
         )
         self.run_button.setText(
-            "Move to Recycle Bin" if self.use_trash() else "Rename and hide"
+            translate("ReadmeLicenseCleaner", "Move to Recycle Bin")
+            if self.use_trash()
+            else translate("ReadmeLicenseCleaner", "Rename and hide")
         )
         self.run_button.setEnabled(total > 0)
 
@@ -215,23 +234,27 @@ class ReadmeLicenseCleaner(mobase.IPluginTool):
         return "Marklin"
 
     def description(self):
-        return (
+        return translate(
+            "ReadmeLicenseCleaner",
             "Hides LICENSE and README files of installed mods under unique names "
-            "(or moves them to the Recycle Bin) to keep the conflict list clean."
+            "(or moves them to the Recycle Bin) to keep the conflict list clean.",
         )
 
     def version(self):
-        return mobase.VersionInfo(1, 1, 0)
+        return mobase.VersionInfo(1, 2, 0)
 
     def settings(self):
         return [mobase.PluginSetting(
             TRASH_SETTING,
-            "Move files to the Recycle Bin instead of renaming them",
+            translate(
+                "ReadmeLicenseCleaner",
+                "Move files to the Recycle Bin instead of renaming them",
+            ),
             False,
         )]
 
     def displayName(self):
-        return TITLE
+        return title()
 
     def tooltip(self):
         return self.description()
@@ -252,7 +275,11 @@ class ReadmeLicenseCleaner(mobase.IPluginTool):
             QApplication.restoreOverrideCursor()
 
         if not docs:
-            QMessageBox.information(self._parent, TITLE, "No files found.")
+            QMessageBox.information(
+                self._parent,
+                title(),
+                translate("ReadmeLicenseCleaner", "No files found."),
+            )
             return
 
         saved = bool(self._organizer.pluginSetting(self.name(), TRASH_SETTING))
@@ -284,13 +311,18 @@ class ReadmeLicenseCleaner(mobase.IPluginTool):
                 self._organizer.modDataChanged(mod)
         self._organizer.refresh()
 
-        action = "Moved to Recycle Bin" if use_trash else "Renamed and hidden"
-        text = f"{action}: {len(selected) - len(failed)}."
-        if failed:
-            text += f"\n\nCould not process: {len(failed)}\n" + "\n".join(failed[:20])
-            QMessageBox.warning(self._parent, TITLE, text)
+        if use_trash:
+            text = translate("ReadmeLicenseCleaner", "Moved to Recycle Bin: {count}.")
         else:
-            QMessageBox.information(self._parent, TITLE, text)
+            text = translate("ReadmeLicenseCleaner", "Renamed and hidden: {count}.")
+        text = text.format(count=len(selected) - len(failed))
+        if failed:
+            error = translate("ReadmeLicenseCleaner", "Could not process: {count}")
+            text += "\n\n" + error.format(count=len(failed))
+            text += "\n" + "\n".join(failed[:20])
+            QMessageBox.warning(self._parent, title(), text)
+        else:
+            QMessageBox.information(self._parent, title(), text)
 
 
 def createPlugin():

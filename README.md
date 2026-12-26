@@ -17,6 +17,16 @@ MO2 marks mods that contain hidden files with an icon. If you redistribute mods 
 
 After installing or updating mods, run it again to clean up new files.
 
+## Translations
+
+Translations are welcome as pull requests:
+
+1. Copy `translations/ReadmeLicenseCleaner.ts` to `translations/ReadmeLicenseCleaner_<language>.ts`, for example `ReadmeLicenseCleaner_ru.ts`.
+2. Translate it in Qt Linguist or a text editor. Keep placeholders such as `{count}` unchanged.
+3. Compile it with `lrelease` and include both the `.ts` and `.qm` files.
+
+To use or test a translation, copy the `.qm` file into the `translations` folder of Mod Organizer 2 and restart MO2. The plugin follows the language selected in MO2. The option description in MO2's plugin settings always stays in English, because MO2 reads it before loading translations.
+
 ## What it leaves alone
 
 - Files that are not documents, such as `license.dds` or `License.json`
